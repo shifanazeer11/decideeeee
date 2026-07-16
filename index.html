@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Xpertus — The Decision Challenge</title>
+<meta name="description" content="A 30-second decision-making challenge from Xpertus.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!--
+  Balthazar is the closest free web font to "Copperplate Gothic Bold"
+  (the font used in your PPTX). Copperplate Gothic itself is a paid,
+  licensed font with no legal free web-embed version, so the stack
+  below tries the real "Copperplate"/"Copperplate Gothic Bold" first
+  (present on many Mac/Office installs) and falls back to Balthazar,
+  then a generic serif, for visitors who don't have it installed.
+-->
+<link href="https://fonts.googleapis.com/css2?family=Balthazar&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <div class="stage">
+    <div class="col-left">
+      <p class="eyebrow">Xpertus &middot; Analytical Decision-Making</p>
+      <h1>I invite you to try this simple decision Challenge</h1>
+      <p class="subhead">Click to watch this <b>30 sec. video.</b></p>
+
+      <div class="video-shell">
+        <div class="video-frame" id="videoFrame">
+          <div class="poster" id="poster" role="button" tabindex="0" aria-label="Play the 30 second video">
+            <span class="play-ring"><span class="play-tri"></span></span>
+            <span class="poster-label">Play video in this box.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="watch-fallback" id="watchFallback">
+        <button type="button" id="skipToDecision">Already watched it? Continue &rarr;</button>
+      </div>
+    </div>
+
+    <div class="col-right">
+      <img class="banner" src="./banner-2.png" alt="30 seconds today, priceless clarity tomorrow">
+
+      <div class="decision-panel" id="decision" data-state="locked">
+        <p class="lock-hint">Unlocks 25 seconds into the video</p>
+        <p class="decision-title">Your decision: A or B?</p>
+
+        <div class="scale" id="scale">
+          <div class="beam"></div>
+          <div class="fulcrum"></div>
+        </div>
+
+        <div class="options">
+          <div class="option" id="optA" role="button" tabindex="0">
+            <span class="letter">A</span>
+            <span class="desc" id="optADesc">Continue focusing on<br>The Power Supply</span>
+          </div>
+          <div class="option" id="optB" role="button" tabindex="0">
+            <span class="letter">B</span>
+            <span class="desc" id="optBDesc">Shift Focus on to<br>The Control Board</span>
+          </div>
+        </div>
+
+        <div class="respond-wrap">
+          <a class="respond-btn" id="respondBtn" href="https://forms.gle/6YYCsFbbCZEP7Bn47" target="_blank" rel="noopener">Click here to respond?</a>
+          <p class="respond-hint" id="respondHint">Pick A or B above to continue</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function(){
+
+  // ---------------------------------------------------------------
+  // CONFIGURE YOUR VIDEO HERE
+  // The page tries the MP4 first. If it fails to load (wrong URL,
+  // file not yet uploaded, etc.) it automatically falls back to the
+  // YouTube video below. You can also force one or the other by
+  // changing FORCE_SOURCE to 'mp4' or 'youtube'.
+  //
+  // unlockAtSeconds: how far into playback the response box unlocks.
+  // Set to the video's own length if you want it to only unlock when
+  // the video ends.
+  // ---------------------------------------------------------------
+  var CONFIG = {
+    mp4Src: 'https://decide.xpertus.com/V_Eng_Prob.mp4',
+    youtubeId: 'dHsG9UfEgYc',
+    FORCE_SOURCE: 'auto', // 'auto' | 'mp4' | 'youtube'
+    unlockAtSeconds: 25
+  };
+
+  // ---------------------------------------------------------------
+  // CONFIGURE YOUR RESPONSE-BOX WORDING HERE
+  // Edit these two lines for future cases — no need to touch the
+  // HTML markup above.
+  // ---------------------------------------------------------------
+  // Each entry is a list of lines — add/remove array items to control
+  // where the line breaks fall.
+  var MESSAGES = {
+    optionA: ['Continue focusing on', 'The Power Supply'],
+    optionB: ['Shift Focus on to', 'The Control Board']
+  };
+  document.getElementById('optADesc').innerHTML = MESSAGES.optionA.join('<br>');
+  document.getElementById('optBDesc').innerHTML = MESSAGES.optionB.join('<br>');
+
+  var frame   = document.getElementById('videoFrame');
+  var poster  = document.getElementById('poster');
+  var decision = document.getElementById('decision');
+  var skipBtn = document.getElementById('skipToDecision');
+  var optA = document.getElementById('optA');
+  var optB = document.getElementById('optB');
+  var scale = document.getElementById('scale');
+  var respondBtn = document.getElementById('respondBtn');
+  var respondHint = document.getElementById('respondHint');
+
+  var revealed = false;
+
+  function unlockDecision(){
+    if (revealed) return;
+    revealed = true;
+    decision.setAttribute('data-state', 'unlocked');
+  }
+
+  // NEW: re-locks the response box (used when the video is replayed
+  // or scrubbed back before the unlock point).
+  function lockDecision(){
+    if (!revealed) return; // already locked, nothing to do
+    revealed = false;
+    decision.setAttribute('data-state', 'locked');
+
+    // also clear any A/B selection so a replay starts fresh
+    optA.classList.remove('is-selected');
+    optB.classList.remove('is-selected');
+    scale.classList.remove('picked-a', 'picked-b');
+    respondBtn.classList.remove('is-enabled');
+    respondHint.style.display = '';
+  }
+
+  skipBtn.addEventListener('click', unlockDecision);
+
+  function hidePoster(){ poster.classList.add('is-hidden'); }
+
+  function playMP4(){
+    var video = document.createElement('video');
+    video.src = CONFIG.mp4Src;
+    video.controls = true;
+    video.playsInline = true;
+    video.setAttribute('preload', 'auto');
+
+    video.addEventListener('error', function(){
+      video.remove();
+      playYouTube();
+    });
+
+    // Unlock the response box once playback reaches unlockAtSeconds —
+    // 'ended' stays as a fallback in case the video is shorter.
+    video.addEventListener('timeupdate', function(){
+      if (video.currentTime >= CONFIG.unlockAtSeconds) unlockDecision();
+    });
+    video.addEventListener('ended', unlockDecision);
+
+    // NEW: if playback (re)starts from before the unlock point —
+    // e.g. the viewer hits the native "replay" button after the video
+    // ended, or presses play again after rewinding — re-lock the
+    // response box so it disappears until they earn it again.
+    video.addEventListener('play', function(){
+      if (video.currentTime < CONFIG.unlockAtSeconds) lockDecision();
+    });
+
+    // NEW: also catch manual scrubbing back past the unlock point.
+    video.addEventListener('seeked', function(){
+      if (video.currentTime < CONFIG.unlockAtSeconds) lockDecision();
+    });
+
+    frame.appendChild(video);
+    hidePoster();
+    video.play().catch(function(){ /* user can press the native controls */ });
+  }
+
+  var ytPlayer = null;
+  var ytPollTimer = null;
+  function playYouTube(){
+    var container = document.createElement('div');
+    container.id = 'yt-player';
+    frame.appendChild(container);
+    hidePoster();
+
+    var tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    var firstScript = document.getElementsByTagName('script')[0];
+    firstScript.parentNode.insertBefore(tag, firstScript);
+
+    window.onYouTubeIframeAPIReady = function(){
+      ytPlayer = new YT.Player('yt-player', {
+        videoId: CONFIG.youtubeId,
+        playerVars: { autoplay: 1, rel: 0, playsinline: 1 },
+        events: {
+          onStateChange: function(e){
+            if (e.data === YT.PlayerState.PLAYING){
+              // NEW: if playback (re)starts before the unlock point —
+              // e.g. viewer clicked YouTube's replay button, or
+              // rewound and hit play — re-lock the response box.
+              if (ytPlayer.getCurrentTime() < CONFIG.unlockAtSeconds){
+                lockDecision();
+              }
+
+              if (ytPollTimer) clearInterval(ytPollTimer);
+              ytPollTimer = setInterval(function(){
+                if (ytPlayer.getCurrentTime() >= CONFIG.unlockAtSeconds){
+                  unlockDecision();
+                  clearInterval(ytPollTimer);
+                }
+              }, 500);
+            }
+            if (e.data === YT.PlayerState.ENDED) unlockDecision();
+          }
+        }
+      });
+    };
+  }
+
+  function startVideo(){
+    if (CONFIG.FORCE_SOURCE === 'youtube') return playYouTube();
+    if (CONFIG.FORCE_SOURCE === 'mp4') return playMP4();
+    playMP4();
+  }
+
+  poster.addEventListener('click', startVideo);
+  poster.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); startVideo(); }
+  });
+
+
+
+  // ---------------- A / B selection ----------------
+
+  function selectOption(letter){
+    optA.classList.toggle('is-selected', letter === 'A');
+    optB.classList.toggle('is-selected', letter === 'B');
+    scale.classList.toggle('picked-a', letter === 'A');
+    scale.classList.toggle('picked-b', letter === 'B');
+    respondBtn.classList.add('is-enabled');
+    respondHint.style.display = 'none';
+  }
+
+  optA.addEventListener('click', function(){ selectOption('A'); });
+  optB.addEventListener('click', function(){ selectOption('B'); });
+  [optA, optB].forEach(function(el){
+    el.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' '){
+        e.preventDefault();
+        selectOption(el === optA ? 'A' : 'B');
+      }
+    });
+  });
+
+})();
+</script>
+
+</body>
+</html>
